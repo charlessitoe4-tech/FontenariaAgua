@@ -26,17 +26,13 @@ def cadastrar_utilizador(
         raise ValueError("Perfil de utilizador inválido.")
 
     validar_senha(password)
-
     senha_hash = gerar_hash_senha(password)
 
     connection = get_connection()
 
     try:
         existente = connection.execute(
-            """
-            SELECT id FROM users
-            WHERE username = ?
-            """,
+            "SELECT id FROM users WHERE username = ?",
             (username,)
         ).fetchone()
 
@@ -59,7 +55,6 @@ def cadastrar_utilizador(
         )
 
         connection.commit()
-
         return cursor.lastrowid
 
     except Exception:
@@ -91,10 +86,7 @@ def autenticar_utilizador(username, password):
             (username,)
         ).fetchone()
 
-        if not utilizador:
-            return None
-
-        if utilizador["is_active"] != 1:
+        if not utilizador or utilizador["is_active"] != 1:
             return None
 
         if not verificar_senha(
@@ -109,6 +101,78 @@ def autenticar_utilizador(username, password):
             "username": utilizador["username"],
             "role": utilizador["role"]
         }
+
+    finally:
+        connection.close()
+
+
+def alterar_senha_utilizador(
+    utilizador_id,
+    senha_actual,
+    nova_senha
+):
+    if not senha_actual:
+        raise ValueError(
+            "Introduza a palavra-passe actual."
+        )
+
+    if not nova_senha:
+        raise ValueError(
+            "Introduza a nova palavra-passe."
+        )
+
+    if senha_actual == nova_senha:
+        raise ValueError(
+            "A nova palavra-passe deve ser diferente da actual."
+        )
+
+    validar_senha(nova_senha)
+
+    connection = get_connection()
+
+    try:
+        utilizador = connection.execute(
+            """
+            SELECT password_hash, is_active
+            FROM users
+            WHERE id = ?
+            """,
+            (utilizador_id,)
+        ).fetchone()
+
+        if not utilizador:
+            raise ValueError("Utilizador não encontrado.")
+
+        if utilizador["is_active"] != 1:
+            raise ValueError(
+                "Esta conta encontra-se desactivada."
+            )
+
+        if not verificar_senha(
+            senha_actual,
+            utilizador["password_hash"]
+        ):
+            raise ValueError(
+                "A palavra-passe actual está incorrecta."
+            )
+
+        novo_hash = gerar_hash_senha(nova_senha)
+
+        connection.execute(
+            """
+            UPDATE users
+            SET password_hash = ?
+            WHERE id = ?
+            """,
+            (novo_hash, utilizador_id)
+        )
+
+        connection.commit()
+        return True
+
+    except Exception:
+        connection.rollback()
+        raise
 
     finally:
         connection.close()
@@ -208,7 +272,6 @@ def atualizar_utilizador(
 
         if password:
             validar_senha(password)
-
             senha_hash = gerar_hash_senha(password)
 
             connection.execute(
@@ -248,7 +311,6 @@ def atualizar_utilizador(
             )
 
         connection.commit()
-
         return True
 
     except Exception:
@@ -284,7 +346,6 @@ def alterar_estado_utilizador(utilizador_id, estado):
         )
 
         connection.commit()
-
         return True
 
     except Exception:

@@ -5,6 +5,7 @@ from tkinter import messagebox
 from views.login import LoginView
 from views.clientes import ClientesView
 from views.contadores import ContadoresView
+from views.alterar_senha import AlterarSenhaView
 
 from services.sessao import Sessao
 
@@ -127,7 +128,8 @@ class FontenariaApp(ctk.CTk):
 
         opcoes = [
             ("Clientes", self.abrir_clientes),
-            ("Contadores", self.abrir_contadores)
+            ("Contadores", self.abrir_contadores),
+            ("Alterar palavra-passe", self.abrir_alterar_senha)
         ]
 
         for texto, comando in opcoes:
@@ -250,6 +252,19 @@ class FontenariaApp(ctk.CTk):
         self.limpar_conteudo()
 
         ContadoresView(self.conteudo)
+
+    # =====================================================
+    # ALTERAR PALAVRA-PASSE
+    # =====================================================
+
+    def abrir_alterar_senha(self):
+
+        if not Sessao.esta_activa():
+            return
+
+        self.limpar_conteudo()
+
+        AlterarSenhaView(self.conteudo)
 
     # =====================================================
     # TERMINAR SESSÃO
