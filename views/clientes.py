@@ -154,6 +154,11 @@ class ClientesView(ctk.CTkFrame):
 
         clientes = pesquisar_clientes(termo)
         self.mostrar_clientes(clientes)
+        for indice, cliente in enumerate(clientes):
+            pesos = [1, 2, 1, 1, 1, 1, 2]
+
+for coluna, peso in enumerate(pesos):
+    linha.grid_columnconfigure(coluna, weight=peso)
 
     def mostrar_clientes(self, clientes):
 
