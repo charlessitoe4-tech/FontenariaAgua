@@ -3,28 +3,52 @@ import hashlib
 import hmac
 import secrets
 
-from database.connection import get_connection
 
-
-# Algoritmo e número de iterações para proteger palavras-passe
-ALGORITHM = "pbkdf2_sha256"
 ITERATIONS = 600_000
+SALT_LENGTH = 32
 
 
-def criar_hash_senha(senha):
+def validar_senha(senha):
     """
-    Gera um hash seguro para uma palavra-passe.
-    A palavra-passe original nunca é guardada na base de dados.
+    Verifica os requisitos mínimos de segurança.
     """
 
-    if not isinstance(senha, str) or len(senha) < 8:
+    if not isinstance(senha, str):
+        raise ValueError("A palavra-passe é inválida.")
+
+    if len(senha) < 8:
         raise ValueError(
             "A palavra-passe deve ter pelo menos 8 caracteres."
         )
 
-    salt = secrets.token_bytes(16)
+    if not any(letra.isupper() for letra in senha):
+        raise ValueError(
+            "A palavra-passe deve conter pelo menos uma letra maiúscula."
+        )
 
-    password_hash = hashlib.pbkdf2_hmac(
+    if not any(letra.islower() for letra in senha):
+        raise ValueError(
+            "A palavra-passe deve conter pelo menos uma letra minúscula."
+        )
+
+    if not any(caracter.isdigit() for caracter in senha):
+        raise ValueError(
+            "A palavra-passe deve conter pelo menos um número."
+        )
+
+    return True
+
+
+def gerar_hash_senha(senha):
+    """
+    Gera um hash seguro da palavra-passe usando PBKDF2.
+    """
+
+    validar_senha(senha)
+
+    salt = secrets.token_bytes(SALT_LENGTH)
+
+    hash_bytes = hashlib.pbkdf2_hmac(
         "sha256",
         senha.encode("utf-8"),
         salt,
@@ -32,143 +56,43 @@ def criar_hash_senha(senha):
     )
 
     return (
-        f"{ALGORITHM}$"
-        f"{ITERATIONS}$"
-        f"{salt.hex()}$"
-        f"{password_hash.hex()}"
+        f"pbkdf2_sha256${ITERATIONS}$"
+        f"{salt.hex()}${hash_bytes.hex()}"
     )
 
 
-def verificar_senha(senha, hash_guardado):
+def verificar_senha(senha, senha_hash):
     """
-    Compara uma palavra-passe com o hash armazenado.
+    Verifica se a palavra-passe corresponde ao hash armazenado.
     """
 
     try:
-        if not isinstance(senha, str) or not isinstance(
-            hash_guardado, str
-        ):
-            return False
-
-        algorithm, iterations, salt_hex, stored_hash = (
-            hash_guardado.split("$")
+        algoritmo, iteracoes, salt_hex, hash_original = (
+            senha_hash.split("$")
         )
 
-        if algorithm != ALGORITHM:
+        if algoritmo != "pbkdf2_sha256":
             return False
 
-        iterations = int(iterations)
+        iteracoes = int(iteracoes)
 
-        if iterations < 100_000 or iterations > 2_000_000:
+        if iteracoes < 1:
             return False
 
         salt = bytes.fromhex(salt_hex)
+        hash_armazenado = bytes.fromhex(hash_original)
 
-        if len(salt) != 16:
-            return False
-
-        calculated_hash = hashlib.pbkdf2_hmac(
+        hash_calculado = hashlib.pbkdf2_hmac(
             "sha256",
             senha.encode("utf-8"),
             salt,
-            iterations
-        ).hex()
-
-        return hmac.compare_digest(
-            calculated_hash,
-            stored_hash
+            iteracoes
         )
 
-    except (ValueError, TypeError):
+        return hmac.compare_digest(
+            hash_calculado,
+            hash_armazenado
+        )
+
+    except (AttributeError, ValueError, TypeError):
         return False
-
-
-def autenticar_utilizador(username, senha):
-    """
-    Autentica um utilizador através do username e da palavra-passe.
-
-    Devolve os dados do utilizador se as credenciais forem válidas.
-    Devolve None se o acesso não for autorizado.
-    """
-
-    if not isinstance(username, str) or not isinstance(senha, str):
-        return None
-
-    username = username.strip()
-
-    if not username or not senha:
-        return None
-
-    connection = get_connection()
-
-    try:
-        utilizador = connection.execute(
-            """
-            SELECT
-                id,
-                full_name,
-                username,
-                password_hash,
-                role,
-                is_active
-            FROM users
-            WHERE username = ?
-            LIMIT 1
-            """,
-            (username,)
-        ).fetchone()
-
-        if utilizador is None:
-            return None
-
-        if utilizador["is_active"] != 1:
-            return None
-
-        if not verificar_senha(
-            senha,
-            utilizador["password_hash"]
-        ):
-            return None
-
-        return {
-            "id": utilizador["id"],
-            "full_name": utilizador["full_name"],
-            "username": utilizador["username"],
-            "role": utilizador["role"],
-            "is_active": utilizador["is_active"]
-        }
-
-    finally:
-        connection.close()
-
-
-def obter_utilizador_por_id(user_id):
-    """
-    Obtém os dados de um utilizador através do seu ID.
-    """
-
-    connection = get_connection()
-
-    try:
-        utilizador = connection.execute(
-            """
-            SELECT
-                id,
-                full_name,
-                username,
-                role,
-                is_active,
-                created_at
-            FROM users
-            WHERE id = ?
-            """,
-            (user_id,)
-        ).fetchone()
-
-        if utilizador is None:
-            return None
-
-        return dict(utilizador)
-
-    finally:
-        connection.close()
