@@ -2,8 +2,11 @@
 import customtkinter as ctk
 from tkinter import messagebox
 
+from views.login import LoginView
 from views.clientes import ClientesView
 from views.contadores import ContadoresView
+
+from services.sessao import Sessao
 
 
 class FontenariaApp(ctk.CTk):
@@ -12,23 +15,60 @@ class FontenariaApp(ctk.CTk):
 
         super().__init__()
 
+        ctk.set_appearance_mode("light")
+        ctk.set_default_color_theme("blue")
+
         self.title("Fontenaria Água | Sistema de Gestão")
         self.geometry("1250x780")
         self.minsize(1050, 650)
-
-        ctk.set_appearance_mode("light")
-        ctk.set_default_color_theme("blue")
 
         self.protocol(
             "WM_DELETE_WINDOW",
             self.fechar_aplicacao
         )
 
+        self.login_view = None
+        self.menu = None
+        self.conteudo = None
+
+        self.mostrar_login()
+
+    # =====================================================
+    # TELA DE LOGIN
+    # =====================================================
+
+    def mostrar_login(self):
+
+        self.limpar_janela()
+
+        self.login_view = LoginView(
+            self,
+            self.iniciar_sessao
+        )
+
+    # =====================================================
+    # INICIAR SESSÃO
+    # =====================================================
+
+    def iniciar_sessao(self, utilizador):
+
+        Sessao.iniciar(utilizador)
+
+        self.mostrar_dashboard()
+
+    # =====================================================
+    # PAINEL PRINCIPAL
+    # =====================================================
+
+    def mostrar_dashboard(self):
+
+        self.limpar_janela()
+
         self.criar_menu()
 
         self.conteudo = ctk.CTkFrame(
             self,
-            fg_color=("gray95", "#101820"),
+            fg_color="#F1F5F9",
             corner_radius=0
         )
 
@@ -46,9 +86,11 @@ class FontenariaApp(ctk.CTk):
 
     def criar_menu(self):
 
+        utilizador = Sessao.exigir_sessao()
+
         self.menu = ctk.CTkFrame(
             self,
-            width=235,
+            width=245,
             corner_radius=0,
             fg_color="#102C46"
         )
@@ -75,7 +117,13 @@ class FontenariaApp(ctk.CTk):
             text="Sistema de Gestão de Água",
             font=ctk.CTkFont(size=11),
             text_color="#B8DCEB"
-        ).pack(pady=(0, 35))
+        ).pack(pady=(0, 30))
+
+        ctk.CTkFrame(
+            self.menu,
+            height=1,
+            fg_color="#31516B"
+        ).pack(fill="x", padx=15, pady=5)
 
         opcoes = [
             ("Clientes", self.abrir_clientes),
@@ -101,6 +149,51 @@ class FontenariaApp(ctk.CTk):
                 pady=4
             )
 
+        ctk.CTkFrame(
+            self.menu,
+            height=1,
+            fg_color="#31516B"
+        ).pack(fill="x", padx=15, pady=(20, 12))
+
+        ctk.CTkLabel(
+            self.menu,
+            text=utilizador["full_name"],
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color="white",
+            wraplength=205
+        ).pack(padx=15, pady=(5, 3))
+
+        perfil = (
+            "Administrador"
+            if utilizador["role"] == "ADMIN"
+            else "Operador"
+        )
+
+        ctk.CTkLabel(
+            self.menu,
+            text=perfil,
+            font=ctk.CTkFont(size=11),
+            text_color="#B8DCEB"
+        ).pack(pady=(0, 15))
+
+        ctk.CTkButton(
+            self.menu,
+            text="Terminar sessão",
+            anchor="w",
+            height=42,
+            corner_radius=8,
+            fg_color="#A83232",
+            hover_color="#842525",
+            text_color="white",
+            font=ctk.CTkFont(size=13),
+            command=self.terminar_sessao
+        ).pack(
+            side="bottom",
+            fill="x",
+            padx=15,
+            pady=(5, 15)
+        )
+
         ctk.CTkLabel(
             self.menu,
             text="VERSÃO 1.0",
@@ -108,14 +201,26 @@ class FontenariaApp(ctk.CTk):
             font=ctk.CTkFont(size=10)
         ).pack(
             side="bottom",
-            pady=20
+            pady=8
         )
 
     # =====================================================
-    # LIMPAR ÁREA DE CONTEÚDO
+    # LIMPAR JANELA
+    # =====================================================
+
+    def limpar_janela(self):
+
+        for widget in self.winfo_children():
+            widget.destroy()
+
+    # =====================================================
+    # LIMPAR CONTEÚDO
     # =====================================================
 
     def limpar_conteudo(self):
+
+        if self.conteudo is None:
+            return
 
         for widget in self.conteudo.winfo_children():
             widget.destroy()
@@ -125,6 +230,9 @@ class FontenariaApp(ctk.CTk):
     # =====================================================
 
     def abrir_clientes(self):
+
+        if not Sessao.esta_activa():
+            return
 
         self.limpar_conteudo()
 
@@ -136,9 +244,30 @@ class FontenariaApp(ctk.CTk):
 
     def abrir_contadores(self):
 
+        if not Sessao.esta_activa():
+            return
+
         self.limpar_conteudo()
 
         ContadoresView(self.conteudo)
+
+    # =====================================================
+    # TERMINAR SESSÃO
+    # =====================================================
+
+    def terminar_sessao(self):
+
+        confirmar = messagebox.askyesno(
+            "Terminar sessão",
+            "Deseja realmente terminar a sessão actual?",
+            parent=self
+        )
+
+        if confirmar:
+
+            Sessao.terminar()
+
+            self.mostrar_login()
 
     # =====================================================
     # FECHAR APLICAÇÃO
@@ -148,10 +277,14 @@ class FontenariaApp(ctk.CTk):
 
         confirmar = messagebox.askyesno(
             "Fechar sistema",
-            "Deseja realmente sair do sistema?"
+            "Deseja realmente sair do sistema?",
+            parent=self
         )
 
         if confirmar:
+
+            Sessao.terminar()
+
             self.destroy()
 
 
